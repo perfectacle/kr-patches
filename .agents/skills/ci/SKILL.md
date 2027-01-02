@@ -5,7 +5,7 @@ description: GitHub Actions 워크플로를 바꾸거나 CI 가 실패했을 때
 
 # CI
 
-이 스킬이 CI-01, CI-02 의 정본이다. 워크플로는 `.github/workflows/ci.yml`(롬 없이 되는 검사)과 `links.yml`(외부 링크 주간 점검)이다. 잡 목록은 워크플로 파일을 본다.
+이 스킬이 CI-01, CI-02 의 정본이다. 워크플로는 `.github/workflows/ci.yml`(롬 없이 되는 검사), `links.yml`(외부 링크 주간 점검), `retry.yml`(Renovate PR 의 첫 실패 재실행)이다. 잡 목록은 워크플로 파일을 본다.
 
 ## 절차 — CI 가 실패했을 때
 
@@ -20,7 +20,7 @@ description: GitHub Actions 워크플로를 바꾸거나 CI 가 실패했을 때
 
 ### CI-01 — ci-ok 와 자동 머지
 
-main 은 `ci-ok` 체크 통과가 필수다(저장소 ruleset). `ci-ok` 는 모든 잡을 모아 하나라도 실패·취소·skip 이면 실패한다. `needs` 결과만 보지 않고 API 로 이 실행의 모든 잡이 `success` 인지도 확인한다. 러너를 배정받지 못해 한 번도 돌지 않은 잡은 `needs` 검사를 그냥 지나간 적이 있다. 이렇게 실패하면 코드 문제가 아니니 `gh run rerun <run-id> --failed` 로 다시 돌린다. 통과한 PR 은 GitHub 자동 머지로 머지된다. Renovate 의 `rebuild-needed` PR 은 자동 머지가 꺼져 있다.
+main 은 `ci-ok` 체크 통과가 필수다(저장소 ruleset). `ci-ok` 는 모든 잡을 모아 하나라도 실패·취소·skip 이면 실패한다. `needs` 결과만 보지 않고 API 로 이 실행의 모든 잡이 `success` 인지도 확인한다. 러너를 배정받지 못해 한 번도 돌지 않은 잡은 `needs` 검사를 그냥 지나간 적이 있다. 이렇게 실패하면 코드 문제가 아니니 다시 돌리면 된다. Renovate PR 은 `retry.yml` 이 한 번 다시 돌리고, 그 밖에는 `gh run rerun <run-id>` 를 쓴다. 통과한 PR 은 GitHub 자동 머지로 머지된다. Renovate 의 `rebuild-needed` PR 은 자동 머지가 꺼져 있다.
 
 - `ci.yml` 에 `workflow_dispatch` 를 두지 않는다. 브랜치에서 수동으로 돌리면 base 와 비교하는 검사 없이 같은 커밋에 초록 `ci-ok` 가 붙는다. 다시 돌릴 때는 `gh run rerun` 을 쓴다.
 - 새 잡을 추가하면 `ci-ok` 의 `needs` 에 넣는다. 빠지면 그 잡이 실패해도 머지된다.
@@ -38,4 +38,5 @@ main 은 `ci-ok` 체크 통과가 필수다(저장소 ruleset). `ci-ok` 는 모�
 
 - **외부 링크 점검**: `links.yml` 이 매주 깨진 외부 링크를 `broken-links` 이슈로 올린다. 머지 조건이 아니다.
 - **보안 점검**: `zizmor` 잡이 워크플로를 검사한다. checkout 에는 `persist-credentials: false`(이 워크플로는 push 하지 않는다). `actionlint` 가 문법을 본다. `ubuntu-26.04-arm` 을 actionlint 가 아직 모르는 라벨이라 `.github/actionlint.yaml` 에 적어 두었다.
+- **자동 재실행**: Renovate PR 의 CI 가 처음 실패하면 `retry.yml` 이 한 번만 다시 돌린다. 러너 미배정이나 네트워크 오류로 PR 이 멈춰 있지 않게 하려는 것이다. 두 번째도 실패하면 실제 문제로 보고 절차대로 고친다. 사람이 올린 PR 이나 다른 봇의 PR 은 다시 돌리지 않는다.
 - **동시 실행 한도**: 무료 계정은 동시 20잡이다. 대기열에 오래 머물면 다른 실행과 겹친 것이다. PR 이 main 과 충돌하면 `pull_request` 워크플로가 아예 시작되지 않는다.
