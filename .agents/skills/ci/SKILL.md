@@ -20,8 +20,9 @@ description: GitHub Actions 워크플로를 바꾸거나 CI 가 실패했을 때
 
 ### CI-01 — ci-ok 와 자동 머지
 
-main 은 `ci-ok` 체크 통과가 필수다(저장소 ruleset). `ci-ok` 는 모든 잡을 모아 하나라도 실패·취소·skip 이면 실패한다. 통과한 PR 은 GitHub 자동 머지로 머지된다. Renovate 의 `rebuild-needed` PR 은 자동 머지가 꺼져 있다.
+main 은 `ci-ok` 체크 통과가 필수다(저장소 ruleset). `ci-ok` 는 모든 잡을 모아 하나라도 실패·취소·skip 이면 실패한다. `needs` 결과만 보지 않고 API 로 이 실행의 모든 잡이 `success` 인지도 확인한다. 러너를 배정받지 못해 한 번도 돌지 않은 잡은 `needs` 검사를 그냥 지나간 적이 있다. 이렇게 실패하면 코드 문제가 아니니 `gh run rerun <run-id> --failed` 로 다시 돌린다. 통과한 PR 은 GitHub 자동 머지로 머지된다. Renovate 의 `rebuild-needed` PR 은 자동 머지가 꺼져 있다.
 
+- `ci.yml` 에 `workflow_dispatch` 를 두지 않는다. 브랜치에서 수동으로 돌리면 base 와 비교하는 검사 없이 같은 커밋에 초록 `ci-ok` 가 붙는다. 다시 돌릴 때는 `gh run rerun` 을 쓴다.
 - 새 잡을 추가하면 `ci-ok` 의 `needs` 에 넣는다. 빠지면 그 잡이 실패해도 머지된다.
 - 자동 머지는 체크가 통과하는 순간 일어난다. PR 에 커밋을 더 올릴 계획이면 다 올린 뒤에 `gh pr merge --auto --merge` 를 건다.
 - 이 저장소의 CI 는 몇 분이면 끝나서, 블로그 저장소처럼 결과를 캐시해 잡을 건너뛰는 장치는 두지 않는다. 잡이 10분을 넘기기 시작하면 그때 들인다.

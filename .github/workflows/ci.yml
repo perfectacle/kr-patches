@@ -3,11 +3,12 @@ name: ci
 # Only checks that need no ROM. Builds and byte-for-byte IPS comparisons run
 # locally, since ROMs are never committed.
 
+# No workflow_dispatch: a manual run on a branch would report ci-ok for the pull request's commit without the
+# comparisons with its base.
 on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -139,9 +140,10 @@ jobs:
   # CI cannot build without ROMs, but what Python and Pillow can change is the pixels the builds draw from the
   # fonts in the repo. On Renovate PRs that move either, every such glyph and title is rendered on the base and on
   # the PR, each with its own .venv, and any difference fails here. That is what lets those PRs merge themselves.
-  # macOS because the patches are built there; other PRs pass straight through, as ci-ok counts a skip as failure.
+  # macOS because the patches are built there; everything else passes straight through on Linux, as ci-ok counts a
+  # skip as failure and macOS runners are scarce enough that a job can go without one.
   render-diff:
-    runs-on: macos-26
+    runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.user.login == 'renovate[bot]' && 'macos-26' || 'ubuntu-26.04-arm' }}
     timeout-minutes: 15
     steps:
       - id: scope
@@ -187,7 +189,21 @@ jobs:
     needs: [check, actionlint, zizmor, render-diff]
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 2
+    permissions:
+      actions: read
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped')
         run: exit 1
-      - run: echo ok
+
+      # A job that never got a runner slips past the check above, though the API reports it as cancelled. So ask the
+      # API too, and accept nothing but success.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name != "ci-ok") | "\(.name): \(.conclusion)"' | tee "$RUNNER_TEMP/jobs.txt"
+          [ -s "$RUNNER_TEMP/jobs.txt" ]
+          if grep -v ': success$' "$RUNNER_TEMP/jobs.txt"; then
+            echo '::error::the jobs above did not succeed'
+            exit 1
+          fi
